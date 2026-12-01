@@ -60,6 +60,14 @@ pub enum Error {
     /// A message identifier is not an RFC 5322 `msg-id`.
     #[error("invalid message identifier {0:?}")]
     InvalidMessageId(String),
+    /// A value outside the tokens the rules define for it, or a certified time not in the form it is written in.
+    #[error("{value:?} is not a valid {name}")]
+    InvalidValue {
+        /// What the value was read as.
+        name: &'static str,
+        /// The value read.
+        value: String,
+    },
     /// The message is not a `multipart/signed` S/MIME message, so it carries no provider signature (§6.1).
     #[error("the message is not a multipart/signed S/MIME message")]
     NotSigned,

@@ -15,12 +15,37 @@ use crate::{Error, OutgoingError};
 /// assert_eq!(mailbox.address(), "mario.rossi@pec.example.it");
 /// # Ok::<(), postacert::Error>(())
 /// ```
+///
+/// Its `serde` form is `{"name": "Mario Rossi", "address": "mario.rossi@pec.example.it"}`, with a `null` name when it
+/// has none, and reading it checks what [`Mailbox::named`] checks.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Mailbox {
     /// The display name, never empty.
     name: Option<String>,
     /// The `local@domain` address.
     address: String,
+}
+
+#[cfg(feature = "serde")]
+impl<'de> serde::Deserialize<'de> for Mailbox {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        /// The fields as written.
+        #[derive(serde::Deserialize)]
+        struct Fields {
+            /// The display name.
+            name: Option<String>,
+            /// The address.
+            address: String,
+        }
+
+        let fields = Fields::deserialize(deserializer)?;
+        match fields.name {
+            Some(name) => Self::named(name, fields.address),
+            None => Self::new(fields.address),
+        }
+        .map_err(serde::de::Error::custom)
+    }
 }
 
 impl Mailbox {

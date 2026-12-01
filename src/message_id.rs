@@ -3,16 +3,23 @@
 use core::fmt;
 use core::str::FromStr;
 
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde::{Serialize, Serializer};
 
 use crate::Error;
+use crate::token::{Token, by_token};
 
 /// A message identifier, the `msg-id` of RFC 5322 §3.6.4, held without its angle brackets.
 ///
 /// PEC carries the same identifier in several places: a message's `Message-ID`, the `X-Riferimento-Message-ID` of
 /// the receipts and envelopes for it, and the `msgid` and `identificativo` of `daticert.xml` (§6.3, §7.4). Some write
-/// it between angle brackets and some without, so reading accepts both and compares the identifier itself.
+/// it between angle brackets and some without, so reading accepts both and compares the identifier itself. It is
+/// written without angle brackets, as `identificativo` carries it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(
+    feature = "diesel",
+    derive(diesel::expression::AsExpression, diesel::deserialize::FromSqlRow),
+    diesel(sql_type = diesel::sql_types::Text)
+)]
 pub struct MessageId(String);
 
 impl MessageId {
@@ -59,20 +66,13 @@ impl fmt::Display for MessageId {
     }
 }
 
-impl Serialize for MessageId {
-    /// Writes the identifier without angle brackets, the form of `identificativo`.
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&self.0)
+impl Token for MessageId {
+    fn token(&self) -> &str {
+        &self.0
     }
 }
 
-impl<'de> Deserialize<'de> for MessageId {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        String::deserialize(deserializer)?
-            .parse()
-            .map_err(serde::de::Error::custom)
-    }
-}
+by_token!(MessageId);
 
 /// Writes an optional identifier between angle brackets, the form providers give `msgid`.
 #[expect(

@@ -5,6 +5,8 @@ extern crate alloc;
 mod attachment_hash;
 pub mod certification;
 mod delivery;
+#[cfg(feature = "diesel")]
+pub mod diesel;
 mod error;
 mod kind;
 mod mailbox;
@@ -13,6 +15,7 @@ mod message_id;
 mod outgoing;
 mod revocation;
 mod signature;
+mod token;
 mod trust;
 
 pub use attachment_hash::{AttachmentCheck, AttachmentHash, TextLineEnds};

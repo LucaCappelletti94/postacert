@@ -8,6 +8,8 @@
 
 postacert reads and checks PEC messages, Italian certified email, on bytes any SMTP or IMAP client has fetched. It tells every receipt, notice and envelope apart, verifies the provider's signature against AgID's CAs and CRLs, tracks each recipient's delivery, and builds outgoing messages the provider accepts at submission. It follows the AgID technical rules annexed to DM 2 November 2005.
 
+The `serde` feature serializes its data types, and the `diesel-postgres`, `diesel-sqlite`, `diesel-mysql` and `diesel-mariadb` features store message kinds, error codes, recipient kinds, receipt formats, message identifiers and `daticert.xml` in text columns, and `daticert.xml` in `xml` columns on PostgreSQL.
+
 ```rust
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 use postacert::{Delivery, Mailbox, Message, OutgoingMessage, Status};

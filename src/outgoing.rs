@@ -8,6 +8,7 @@ use mail_parser::{Address, HeaderName, Headers, Mailbox as ParsedMailbox, Messag
 
 pub use self::builder::OutgoingMessageBuilder;
 use crate::mailbox::{is_dot_atom_address, same_mailbox};
+use crate::token::Token;
 use crate::{Error, MessageId, ReceiptKind};
 
 /// The name of the field asking for a delivery receipt form, with the separator after it (§6.5.2.2).
@@ -105,6 +106,7 @@ pub enum OutgoingError {
 /// The decree bounds the size times the recipient count, and Aruba applies its 100 MB the same way, so a message to
 /// ten recipients counts ten times. The receiving provider may accept less, which no sender can learn beforehand.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Limits {
     /// The most distinct recipients in one message.
     pub recipients: usize,
