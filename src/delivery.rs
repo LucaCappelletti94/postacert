@@ -85,7 +85,14 @@ pub enum Recorded {
 }
 
 /// The delivery state of one recipient.
+///
+/// Its `serde` form names each variant in snake case, `outside_pec` or `{"delivered": "2026-11-08T09:15:00Z"}`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
 pub enum Status {
     /// The sender's provider accepted the message for this PEC recipient (§6.3.3).
     Accepted,

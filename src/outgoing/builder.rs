@@ -6,6 +6,7 @@ use jiff::Zoned;
 
 use super::{OutgoingError, OutgoingMessage, write};
 use crate::mailbox::{has_control, same_mailbox};
+use crate::token::Token;
 use crate::{Error, Mailbox, MessageId, ReceiptKind};
 
 /// The content type of the text body.

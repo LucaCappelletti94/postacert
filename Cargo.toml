@@ -32,6 +32,7 @@ base64ct = { version = "1.8.0", default-features = false, features = ["alloc"] }
 cms = { version = "=0.3.0-rc.2", default-features = false }
 # Aruba and InfoCert send their SignedData in BER with indefinite lengths.
 der = { version = "0.8.3", default-features = false, features = ["ber"] }
+diesel = { version = "2.4.0", default-features = false, optional = true }
 jiff = { version = "0.2.39", default-features = false, features = ["alloc"] }
 mail-parser = "1.0.1"
 quick-xml = { version = "0.42.0", features = ["serialize"] }
@@ -39,11 +40,26 @@ rsa = { version = "0.10.0", default-features = false, features = ["encoding", "p
 rustls-pki-types = { version = "1.16.0", default-features = false, features = ["alloc"] }
 # Without ring, which fails to build for wasm32-unknown-unknown.
 rustls-webpki = { version = "0.103.17", default-features = false, features = ["alloc"] }
+# Reads and writes daticert.xml through quick-xml whether or not the `serde` feature is enabled.
 serde = { version = "1.0.229", features = ["derive"] }
 sha1 = { version = "0.11.0", default-features = false }
 sha2 = { version = "0.11.1", default-features = false, features = ["oid"] }
 thiserror = "2.0.21"
 
+[features]
+# The serde impls of the public data types, and jiff's for the instants they hold.
+serde = ["jiff/serde"]
+# The column mappings the backend features share. Enabled by each of them.
+diesel = ["dep:diesel"]
+diesel-postgres = ["diesel", "diesel/postgres_backend"]
+diesel-sqlite = ["diesel", "diesel/sqlite"]
+diesel-mysql = ["diesel", "diesel/mysql_backend"]
+diesel-mariadb = ["diesel", "diesel/mariadb_backend"]
+
+[dev-dependencies]
+# Connections for every backend the `diesel-*` features map, linking libpq, libmysqlclient and libsqlite3.
+diesel = { version = "2.4.0", default-features = false, features = ["mariadb", "mysql", "postgres", "sqlite"] }
+serde_json = "1.0.154"
 
 [lints.rust]
 missing_docs = "warn"

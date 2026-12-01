@@ -9,6 +9,8 @@ use crate::Error;
 mod assignment;
 
 /// An attachment of the original message that a short delivery receipt replaced with its SHA-1 (§6.5.2.2).
+///
+/// Its `serde` form is the name and the SHA-1 in hexadecimal, `{"name": "fattura.xml", "sha1": "a94a…"}`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct AttachmentHash {
     /// The file name of the `.hash` part without that suffix.
@@ -31,6 +33,64 @@ impl AttachmentHash {
     }
 }
 
+#[cfg(feature = "serde")]
+impl serde::Serialize for AttachmentHash {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct as _;
+
+        let mut fields = serializer.serialize_struct("AttachmentHash", 2)?;
+        fields.serialize_field("name", &self.name)?;
+        fields.serialize_field("sha1", &Hex(&self.sha1))?;
+        fields.end()
+    }
+}
+
+#[cfg(feature = "serde")]
+impl<'de> serde::Deserialize<'de> for AttachmentHash {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        /// The fields as written.
+        #[derive(serde::Deserialize)]
+        struct Fields<'a> {
+            /// The name.
+            name: String,
+            /// The SHA-1 in hexadecimal.
+            #[serde(borrow)]
+            sha1: alloc::borrow::Cow<'a, str>,
+        }
+
+        let fields = Fields::deserialize(deserializer)?;
+        match digest(fields.sha1.as_bytes()) {
+            Some(sha1) => Ok(Self {
+                name: fields.name,
+                sha1,
+            }),
+            None => Err(serde::de::Error::custom(Error::InvalidAttachmentHash(
+                fields.name,
+            ))),
+        }
+    }
+}
+
+/// A digest written as lower-case hexadecimal digits.
+#[cfg(feature = "serde")]
+struct Hex<'a>(&'a [u8; 20]);
+
+#[cfg(feature = "serde")]
+impl core::fmt::Display for Hex<'_> {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        self.0
+            .iter()
+            .try_for_each(|byte| write!(formatter, "{byte:02x}"))
+    }
+}
+
+#[cfg(feature = "serde")]
+impl serde::Serialize for Hex<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(self)
+    }
+}
+
 /// How one attachment of the sent message, or one thing the receipt carries in its place, compares (§6.5.2.2).
 ///
 /// An attachment is paired with what the receipt carries under its file name, and failing that with what holds its
@@ -38,6 +98,11 @@ impl AttachmentHash {
 /// hash, or the attachment itself when the provider left it in place, as Aruba does for a part named only by its
 /// `Content-Type`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
 pub enum AttachmentCheck {
     /// The receipt carries the SHA-1 of this sent attachment, named by its file name when it has one.
     Matches(Option<String>),
@@ -57,6 +122,11 @@ pub enum AttachmentCheck {
 /// lines with CRLF (RFC 2049 §4), which Aruba hashes, while OpenPEC hashes text and attached messages with the LF
 /// line ends it writes to disk.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
 pub enum TextLineEnds {
     /// Only the canonical CRLF form.
     Canonical,
