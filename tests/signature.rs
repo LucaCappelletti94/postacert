@@ -266,6 +266,35 @@ fn acceptance_from(from: Option<&str>) -> Vec<u8> {
     format!("{head}{field}{tail}").into_bytes()
 }
 
+/// Every message fixture with its file name.
+fn messages() -> Vec<(String, Vec<u8>)> {
+    let folder = format!("{}/tests/fixtures/messages", env!("CARGO_MANIFEST_DIR"));
+    std::fs::read_dir(folder)
+        .expect("the fixtures folder")
+        .map(|entry| {
+            let entry = entry.expect("a folder entry");
+            let raw = std::fs::read(entry.path()).expect("the fixture");
+            (entry.file_name().to_string_lossy().into_owned(), raw)
+        })
+        .collect()
+}
+
+/// Asserts that `changed` reads as `raw` does in everything the provider signature covers.
+fn assert_same_signed_data(name: &str, raw: &[u8], changed: &[u8]) {
+    let message = Message::parse(raw).expect("a PEC message");
+    let changed = Message::parse(changed).unwrap_or_else(|error| panic!("{name}: {error}"));
+    assert_eq!(
+        changed.original_message(),
+        message.original_message(),
+        "{name}"
+    );
+    assert_eq!(
+        changed.certification_data(),
+        message.certification_data(),
+        "{name}"
+    );
+}
+
 #[test]
 fn indefinite_length_signature_verifies() {
     let raw = fixture("messages/acceptance.eml");
@@ -277,26 +306,57 @@ fn indefinite_length_signature_verifies() {
 #[test]
 fn every_fixture_carries_the_provider_signature() {
     let certificate = provider_certificate();
-    let folder = format!("{}/tests/fixtures/messages", env!("CARGO_MANIFEST_DIR"));
-    let mut checked = 0;
-    for entry in std::fs::read_dir(folder).expect("the fixtures folder") {
-        let path = entry.expect("a folder entry").path();
-        let raw = std::fs::read(&path).expect("the fixture");
-        let signature = verify(&raw).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
-        assert_eq!(
-            signature.signer_certificate(),
-            certificate,
-            "{}",
-            path.display()
-        );
-        assert!(
-            signature.claimed_signing_time().is_some(),
-            "{}",
-            path.display()
-        );
-        checked += 1;
+    let messages = messages();
+    assert_eq!(messages.len(), 25);
+    for (name, raw) in messages {
+        let signature = verify(&raw).unwrap_or_else(|error| panic!("{name}: {error}"));
+        assert_eq!(signature.signer_certificate(), certificate, "{name}");
+        assert!(signature.claimed_signing_time().is_some(), "{name}");
     }
-    assert_eq!(checked, 25);
+}
+
+#[test]
+fn part_after_the_signature_is_neither_read_nor_verified() {
+    for (name, raw) in messages() {
+        let (_, end) = signature_span(&raw);
+        // The line break before the closing delimiter.
+        let (head, closing) = raw.split_at(end + 1);
+        let delimiter = closing
+            .trim_ascii_end()
+            .strip_suffix(b"--")
+            .expect("the closing delimiter");
+        for (part, content) in [
+            ("postacert.eml", "message/rfc822"),
+            ("daticert.xml", "application/xml"),
+        ] {
+            let added = format!(
+                "\r\nContent-Type: {content}; name=\"{part}\"\r\n\
+                 Content-Disposition: inline; filename=\"{part}\"\r\n\r\n\
+                 Subject: FORGED\r\n\r\nforged body\r\n"
+            );
+            let changed = [head, delimiter, added.as_bytes(), closing].concat();
+            assert_same_signed_data(&name, &raw, &changed);
+            assert_eq!(verify(&changed), Err(Error::NotSigned), "{name} {part}");
+        }
+    }
+}
+
+#[test]
+fn unsigned_preamble_is_not_the_certification_data() {
+    let forged = String::from_utf8(fixture("daticert/acceptance.xml"))
+        .expect("UTF-8 XML")
+        .replace("example.it", "forged.it");
+    let raw = fixture("messages/acceptance.eml");
+    let text = core::str::from_utf8(&raw).expect("ASCII fixture");
+    let (headers, body) = text.split_once("\r\n\r\n").expect("a header block");
+    let headers = headers.replacen(
+        "multipart/signed;",
+        "multipart/signed; name=\"daticert.xml\";",
+        1,
+    );
+    let changed = format!("{headers}\r\n\r\n{forged}\r\n{body}");
+    assert_same_signed_data("acceptance", &raw, changed.as_bytes());
+    verify(changed.as_bytes()).expect("the signed part is unchanged");
 }
 
 #[test]

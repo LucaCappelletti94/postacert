@@ -34,6 +34,8 @@ pub struct Message<'a> {
 impl<'a> Message<'a> {
     /// Reads a message as delivered to a PEC mailbox, allowing an empty original subject.
     ///
+    /// Of a `multipart/signed` message, `daticert.xml` and the attached message are read from the signed part only.
+    ///
     /// # Errors
     ///
     /// Fails when the bytes are not MIME, when no PEC header names a kind or the header names one the rules do
@@ -67,7 +69,18 @@ impl<'a> Message<'a> {
 
         let mut certification_part = None;
         let mut original = None;
-        for part in root.parts() {
+        // Parts are numbered in document order, so those of the signed part lie between the root and the signature.
+        let root_part = root.root_part();
+        let signed = root_part.is_content_type("multipart", "signed");
+        let signature = signed
+            .then(|| root_part.children().nth(1))
+            .flatten()
+            .map(|part| part.id());
+        for part in root
+            .parts()
+            .skip(usize::from(signed))
+            .take_while(|part| Some(part.id()) != signature)
+        {
             if certification_part.is_none() && part.attachment_name() == Some("daticert.xml") {
                 certification_part = Some(part);
             } else if original.is_none()
@@ -195,9 +208,9 @@ impl<'a> Message<'a> {
     ///
     /// # Errors
     ///
-    /// Returns [`Error::NotSigned`] when the message is not `multipart/signed` with a PKCS #7 signature, or
-    /// [`Error::Signature`] when the signature does not verify, its signer is not trusted or was revoked, or no CRL
-    /// decides.
+    /// Returns [`Error::NotSigned`] when the message is not `multipart/signed` with a PKCS #7 signature and nothing
+    /// after it (RFC 1847 §2.1), or [`Error::Signature`] when the signature does not verify, its signer is not trusted
+    /// or was revoked, or no CRL decides.
     pub fn verify(
         &self,
         anchors: &[&[u8]],
@@ -213,8 +226,9 @@ impl<'a> Message<'a> {
                     || protocol.eq_ignore_ascii_case("application/x-pkcs7-signature")
             });
         let mut parts = root.children();
-        let (true, Some(content), Some(signature)) = (
+        let (true, Some(content), Some(signature), None) = (
             pkcs7 && root.is_content_type("multipart", "signed"),
+            parts.next(),
             parts.next(),
             parts.next(),
         ) else {
@@ -307,6 +321,10 @@ impl<'a> Message<'a> {
 }
 
 /// A message whose provider signature verified, which only [`Message::verify`] makes.
+///
+/// The signature covers [`Message::certification_data`] and [`Message::original_message`]. It does not cover the outer
+/// headers, which [`Message::subject`], [`Message::message_id`], [`Message::reference_message_id`],
+/// [`Message::security_error`] and the anomaly [`Message::kind`] are read from.
 #[derive(Debug)]
 pub struct VerifiedMessage<'m, 'a> {
     /// The message verified.
